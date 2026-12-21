@@ -1,0 +1,60 @@
+name: Testes e build Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Instalar dependências
+        run: python -m pip install -r requirements.txt
+      - name: Executar testes
+        run: python -m pytest -q
+      - name: Compilar executável
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name GroupCloner --icon app.ico --add-data "app.ico;." --version-file version.txt --collect-data customtkinter main.py
+      - name: Gerar checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/GroupCloner.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  GroupCloner.exe" | Set-Content dist/SHA256SUMS.txt -Encoding utf8
+      - name: Empacotar avisos de terceiros
+        shell: pwsh
+        run: Compress-Archive -Path licenses,LICENSE -DestinationPath dist/ThirdPartyLicenses.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GroupCloner-Windows
+          path: |
+            dist/GroupCloner.exe
+            dist/SHA256SUMS.txt
+            dist/ThirdPartyLicenses.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GroupCloner-Windows
+          path: dist
+      - name: Publicar release da tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$env:GITHUB_REF_NAME" dist/GroupCloner.exe dist/SHA256SUMS.txt dist/ThirdPartyLicenses.zip --verify-tag --generate-notes
