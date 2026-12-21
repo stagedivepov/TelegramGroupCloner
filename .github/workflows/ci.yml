@@ -33,7 +33,7 @@ jobs:
       - name: Empacotar avisos de terceiros
         shell: pwsh
         run: Compress-Archive -Path licenses,LICENSE -DestinationPath dist/ThirdPartyLicenses.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: GroupCloner-Windows
           path: |
